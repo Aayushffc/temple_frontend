@@ -43,9 +43,12 @@ export async function checkBackendHealth(): Promise<{
   ok: boolean;
   message: string;
 }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60_000);
   try {
     const res = await fetch(`${BACKEND_ORIGIN}/health`, {
       cache: "no-store",
+      signal: controller.signal,
     });
     if (!res.ok) {
       return { ok: false, message: `Status ${res.status}` };
@@ -53,6 +56,8 @@ export async function checkBackendHealth(): Promise<{
     const json = (await res.json()) as { message?: string };
     return { ok: true, message: json.message ?? "Temple Backend is healthy" };
   } catch {
-    return { ok: false, message: "Backend unreachable at " + BACKEND_ORIGIN };
+    return { ok: false, message: "Server is sleeping or unreachable" };
+  } finally {
+    clearTimeout(timer);
   }
 }
