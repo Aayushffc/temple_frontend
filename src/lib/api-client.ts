@@ -6,10 +6,13 @@ import type {
   BackendAdmin,
 } from "@/types/api";
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
+const RAW_API_URL =
+  process.env.NEXT_PUBLIC_API_URL ??
+  "https://temple-backend-px4m.onrender.com/api";
 
-export const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
+export const API_BASE_URL = RAW_API_URL.replace(/\/+$/, "");
+
+export const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api$/, "");
 
 const STORAGE_KEYS = {
   accessToken: "moksha_access_token",
