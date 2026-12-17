@@ -1,5 +1,12 @@
 export type BackendAdminRole = "SUPER_ADMIN" | "ADMIN" | "STAFF";
 
+export interface BackendPermission {
+  id: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+}
+
 export interface BackendAdmin {
   id: string;
   name: string;

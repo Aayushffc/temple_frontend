@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Playfair_Display } from "next/font/google";
+import { JetBrains_Mono, Lora, Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/features/auth/auth-context";
 import { TenantProvider } from "@/features/tenants/tenant-context";
 import "./globals.css";
 
-const inter = Inter({
+const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-jakarta",
   weight: ["400", "500", "600", "700"],
 });
 
-const playfair = Playfair_Display({
+const lora = Lora({
   subsets: ["latin"],
-  variable: "--font-playfair",
+  variable: "--font-lora",
   weight: ["500", "600", "700"],
 });
 
@@ -32,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${playfair.variable} ${mono.variable} h-full antialiased`}
+      className={`${jakarta.variable} ${lora.variable} ${mono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[#FAF8F5] text-[#1C1917] flex flex-col">
         <AuthProvider>

@@ -160,7 +160,8 @@ interface TenantContextValue {
 const TenantContext = createContext<TenantContextValue | null>(null);
 
 export function TenantProvider({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isHydrated, admin } = useAuth();
+  const currentAdminId = admin?.id ?? null;
 
   const [tenants, setTenants] = useState<TempleTenant[]>(SEED_TENANTS);
   const [activeTenantId, setActiveTenantId] = useState<string>(
@@ -188,14 +189,12 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     setIsLoadingTenants(true);
     try {
       const backendTemples = await listTemples();
-      if (backendTemples.length > 0) {
-        const mapped = backendTemples.map(mapBackendTempleToTenant);
-        setTenants(mapped);
+      const mapped = backendTemples.map(mapBackendTempleToTenant);
+      setTenants(mapped);
+      if (mapped.length > 0) {
         setActiveTenantId((prev) =>
           mapped.some((m) => m.id === prev) ? prev : mapped[0].id,
         );
-      } else {
-        setTenants([]);
       }
       setIsBackendSynced(true);
     } catch {
@@ -206,8 +205,10 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
   }, [isAuthenticated]);
 
   useEffect(() => {
+    if (!isHydrated) return;
     let cancelled = false;
-    if (!isAuthenticated) {
+
+    if (!isAuthenticated || !currentAdminId) {
       Promise.resolve().then(() => {
         if (!cancelled) {
           setIsBackendSynced(false);
@@ -223,14 +224,12 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     listTemples()
       .then((backendTemples) => {
         if (cancelled) return;
-        if (backendTemples.length > 0) {
-          const mapped = backendTemples.map(mapBackendTempleToTenant);
-          setTenants(mapped);
+        const mapped = backendTemples.map(mapBackendTempleToTenant);
+        setTenants(mapped);
+        if (mapped.length > 0) {
           setActiveTenantId((prev) =>
             mapped.some((m) => m.id === prev) ? prev : mapped[0].id,
           );
-        } else {
-          setTenants([]);
         }
         setIsBackendSynced(true);
       })
@@ -241,7 +240,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated]);
+  }, [isHydrated, isAuthenticated, currentAdminId]);
 
   const activeTenant = useMemo(
     () =>

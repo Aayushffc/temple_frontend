@@ -3,37 +3,53 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Flame, Lock, Mail, Server } from "lucide-react";
+import { ArrowLeft, Flame, Lock, Mail, RefreshCw } from "lucide-react";
 import { useAuth } from "@/features/auth/auth-context";
+import { useTenant } from "@/features/tenants/tenant-context";
 import { checkBackendHealth } from "@/lib/api/auth";
-import { ApiError, BACKEND_ORIGIN } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, isAuthenticated, admin } = useAuth();
+  const { login, isAuthenticated, admin, isHydrated } = useAuth();
+  const { reloadBackendTenples } = useTenant();
 
-  const [email, setEmail] = useState("admin@temple.local");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [backendStatus, setBackendStatus] = useState<{
-    checked: boolean;
-    ok: boolean;
-    message: string;
-  }>({ checked: false, ok: false, message: "Checking..." });
+
+  const [waking, setWaking] = useState(false);
+  const [serverState, setServerState] = useState<
+    "checking" | "awake" | "sleeping"
+  >("checking");
+
+  async function pingServer() {
+    setWaking(true);
+    setServerState("checking");
+    const res = await checkBackendHealth();
+    setServerState(res.ok ? "awake" : "sleeping");
+    setWaking(false);
+  }
 
   useEffect(() => {
-    void checkBackendHealth().then((res) =>
-      setBackendStatus({ checked: true, ...res }),
-    );
+    let cancelled = false;
+    checkBackendHealth().then((res) => {
+      if (!cancelled) {
+        setServerState(res.ok ? "awake" : "sleeping");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
-    if (isAuthenticated && admin) {
+    if (isHydrated && isAuthenticated && admin) {
       router.replace(admin.role === "SUPER_ADMIN" ? "/admin" : "/erp");
     }
-  }, [isAuthenticated, admin, router]);
+  }, [isHydrated, isAuthenticated, admin, router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,13 +57,14 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const loggedIn = await login({ email: email.trim(), password });
+      await reloadBackendTenples();
       router.push(loggedIn.role === "SUPER_ADMIN" ? "/admin" : "/erp");
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
         setError(
-          `Unable to reach backend at ${BACKEND_ORIGIN}. Ensure Temple_backend is running.`,
+          "Could not reach the server. Click 'Wake Up Server' above and try again.",
         );
       }
     } finally {
@@ -70,43 +87,45 @@ export default function LoginPage() {
             <Flame className="h-6 w-6" />
           </div>
           <h1 className="mt-4 font-serif text-3xl font-semibold text-[#1C1917]">
-            Admin &amp; Staff Sign In
+            Temple Portal Sign In
           </h1>
           <p className="mt-1.5 text-sm text-[#57534E]">
-            Sign in with your Temple Backend credentials
+            Sign in to open your temple dashboard
           </p>
         </div>
 
-        {/* Backend Health Indicator */}
-        <div className="flex items-center justify-between rounded-xl border border-[#E6DFD5] bg-white px-4 py-2.5 text-xs">
-          <span className="flex items-center gap-2 font-medium text-[#57534E]">
-            <Server className="h-3.5 w-3.5" />
-            {BACKEND_ORIGIN}
-          </span>
-          <span
-            className={`inline-flex items-center gap-1.5 font-semibold ${
-              !backendStatus.checked
-                ? "text-stone-400"
-                : backendStatus.ok
-                  ? "text-emerald-700"
-                  : "text-rose-600"
-            }`}
-          >
+        {/* Render Wake-Up / Server Health Bar */}
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E6DFD5] bg-white px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2">
             <span
-              className={`h-2 w-2 rounded-full ${
-                !backendStatus.checked
-                  ? "bg-stone-300"
-                  : backendStatus.ok
+              className={`h-2.5 w-2.5 rounded-full ${
+                serverState === "checking"
+                  ? "bg-amber-400 animate-pulse"
+                  : serverState === "awake"
                     ? "bg-emerald-500"
-                    : "bg-rose-500"
+                    : "bg-stone-400"
               }`}
             />
-            {!backendStatus.checked
-              ? "Checking"
-              : backendStatus.ok
-                ? "Connected"
-                : "Offline"}
-          </span>
+            <span className="font-medium text-[#1C1917]">
+              {serverState === "checking"
+                ? "Waking up server..."
+                : serverState === "awake"
+                  ? "Server is ready"
+                  : "Server may be sleeping"}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            disabled={waking}
+            onClick={() => void pingServer()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6DFD5] bg-[#FAF8F5] px-2.5 py-1 text-xs font-semibold text-[#1C1917] hover:bg-[#F3EFE8] cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3 w-3 ${waking ? "animate-spin" : ""}`}
+            />
+            {serverState === "awake" ? "Check" : "Wake Up Server"}
+          </button>
         </div>
 
         {/* Login Form Card */}
@@ -135,7 +154,7 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@temple.local"
+                placeholder="you@temple.org"
                 className="h-10 w-full rounded-xl border border-[#E6DFD5] bg-[#FAF8F5] pl-9 pr-3 text-sm outline-none focus:border-[#B45309]"
               />
             </div>
@@ -168,9 +187,9 @@ export default function LoginPage() {
         </form>
 
         <div className="text-center text-xs text-[#57534E]">
-          Want to preview without signing in?{" "}
+          Want to look around first?{" "}
           <Link href="/erp" className="font-semibold text-[#B45309] hover:underline">
-            Explore Demo ERP →
+            Explore Demo Workspace →
           </Link>
         </div>
       </div>

@@ -18,8 +18,8 @@
   --color-surface-muted: var(--tenant-surface-muted);
   --color-border-warm: var(--tenant-border);
   --color-gold-accent: var(--tenant-accent);
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-playfair), Georgia, serif;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-lora), Georgia, serif;
   --font-mono: var(--font-mono), ui-monospace, monospace;
 }
 

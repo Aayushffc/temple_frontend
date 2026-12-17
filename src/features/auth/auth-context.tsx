@@ -9,6 +9,7 @@ import React, {
   useState,
 } from "react";
 import {
+  ApiError,
   clearStoredSession,
   getStoredSession,
   setStoredSession,
@@ -59,9 +60,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           updateStoredAdmin(freshProfile);
           setAdmin(freshProfile);
         }
-      } catch {
-        clearStoredSession();
-        if (!cancelled) setAdmin(null);
+      } catch (err) {
+        if (
+          err instanceof ApiError &&
+          (err.statusCode === 401 || err.statusCode === 403)
+        ) {
+          clearStoredSession();
+          if (!cancelled) setAdmin(null);
+        }
       } finally {
         if (!cancelled) setIsHydrated(true);
       }

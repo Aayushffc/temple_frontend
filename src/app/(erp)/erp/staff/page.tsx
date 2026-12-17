@@ -51,16 +51,16 @@ export default function StaffPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-serif text-2xl font-bold text-stone-950">
-            Staff Accounts &amp; RBAC Permissions
+            Staff &amp; Permissions
           </h2>
           <p className="text-sm text-stone-600">
-            Enforced by backend authorization guards •{" "}
-            {staff.length} / {activeTenant.entitlements.maxStaff} seats used.
+            Team members assigned to {activeTenant.shortName} and their access
+            levels.
           </p>
         </div>
         <Badge variant="saffron">
           <ShieldCheck className="h-3.5 w-3.5" />
-          Entitlement-Enforced RBAC
+          Role-Based Access
         </Badge>
       </div>
 
@@ -68,14 +68,10 @@ export default function StaffPage() {
         <CardHeader
           title={
             activeTenant.isBackendBacked
-              ? "Assigned Temple Admins (Live DB)"
+              ? "Assigned Temple Admins"
               : "Active Temple Staff"
           }
-          description={
-            activeTenant.isBackendBacked
-              ? "Fetched from GET /api/temples via TempleAdmin assignments"
-              : "Assigned counters, roles, and activity state"
-          }
+          description="People with access to this temple's workspace"
         />
         <div className="divide-y divide-stone-100">
           {activeTenant.isBackendBacked ? (

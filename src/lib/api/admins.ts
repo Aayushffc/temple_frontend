@@ -1,5 +1,15 @@
 import { apiRequest } from "@/lib/api-client";
-import type { BackendAdmin, BackendAdminRole } from "@/types/api";
+import type {
+  BackendAdmin,
+  BackendAdminRole,
+  BackendPermission,
+} from "@/types/api";
+
+export async function listAvailablePermissions(): Promise<BackendPermission[]> {
+  return apiRequest<BackendPermission[]>("/admin/permissions", {
+    method: "GET",
+  });
+}
 
 export interface CreateAdminInput {
   name: string;

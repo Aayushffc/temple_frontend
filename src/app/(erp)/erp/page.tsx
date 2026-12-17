@@ -32,10 +32,10 @@ export default function ErpDashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-serif text-2xl font-bold text-stone-950 sm:text-3xl">
-            Temple Operations Command Center
+            Temple Dashboard
           </h2>
           <p className="mt-1 text-sm text-stone-600">
-            Live multi-module overview for{" "}
+            Daily overview for{" "}
             <span className="font-semibold text-stone-900">
               {activeTenant.shortName}
             </span>

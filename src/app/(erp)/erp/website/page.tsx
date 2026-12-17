@@ -70,9 +70,7 @@ function WebsiteCmsForm({ activeTenant }: { activeTenant: TempleTenant }) {
             Temple Profile, Website &amp; CMS
           </h2>
           <p className="text-sm text-stone-600">
-            {activeTenant.isBackendBacked
-              ? "Synced directly with PUT /api/temples/:id"
-              : "Configure branding and timings pushed to your white-label portal"}
+            Update temple details, contact info, and portal branding.
           </p>
         </div>
         <Link href={`/temple/${activeTenant.slug}`}>
@@ -213,23 +211,23 @@ function WebsiteCmsForm({ activeTenant }: { activeTenant: TempleTenant }) {
 
         <Card className="lg:col-span-5">
           <CardHeader
-            title="Domain & Backend Status"
-            description="Multi-tenant hostname resolution"
+            title="Website Address & Status"
+            description="Public portal details"
             action={<Globe className="h-4 w-4 text-orange-600" />}
           />
           <div className="space-y-4 p-5 text-sm">
             <div className="rounded-xl bg-[#fcfaf7] p-4 border border-[#efe9e0]">
-              <p className="text-xs text-stone-500">Data Source</p>
+              <p className="text-xs text-stone-500">Account Mode</p>
               <p className="mt-1 font-semibold text-stone-900">
                 {activeTenant.isBackendBacked
-                  ? "PostgreSQL via Temple Backend API"
-                  : "Local Demo Seed"}
+                  ? "Connected Temple Account"
+                  : "Sample Preview"}
               </p>
               <Badge
                 variant={activeTenant.isBackendBacked ? "success" : "saffron"}
                 className="mt-2"
               >
-                {activeTenant.isBackendBacked ? "Live Synced" : "Preview"}
+                {activeTenant.isBackendBacked ? "Synced" : "Preview"}
               </Badge>
             </div>
 

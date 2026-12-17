@@ -125,17 +125,25 @@ export async function apiRequest<T>(
 
   const { accessToken } = getStoredSession();
 
-  const res = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...rest,
-    headers: {
-      "Content-Type": "application/json",
-      ...(!skipAuth && accessToken
-        ? { Authorization: `Bearer ${accessToken}` }
-        : {}),
-      ...(tenantSlug ? { "X-Tenant-Slug": tenantSlug } : {}),
-      ...headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}${endpoint}`, {
+      ...rest,
+      headers: {
+        "Content-Type": "application/json",
+        ...(!skipAuth && accessToken
+          ? { Authorization: `Bearer ${accessToken}` }
+          : {}),
+        ...(tenantSlug ? { "X-Tenant-Slug": tenantSlug } : {}),
+        ...headers,
+      },
+    });
+  } catch {
+    throw new ApiError(
+      "Cannot reach the server right now. Check that the backend is running or wake it up from Sign In.",
+      0,
+    );
+  }
 
   if (res.status === 401 && !skipAuth && retryOnUnauthorized) {
     const newAccessToken = await attemptTokenRefresh();
