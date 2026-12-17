@@ -41,6 +41,12 @@ export function MarketingNavbar() {
 
         <div className="hidden items-center gap-3 md:flex">
           <Link
+            href="/login"
+            className="text-xs font-semibold text-[#57534E] hover:text-[#1C1917]"
+          >
+            Sign In
+          </Link>
+          <Link
             href="/erp"
             className="inline-flex h-9 items-center rounded-xl bg-[#1C1917] px-4 text-xs font-semibold text-white transition-colors hover:bg-stone-800"
           >

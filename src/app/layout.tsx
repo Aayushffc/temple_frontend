@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Playfair_Display } from "next/font/google";
+import { AuthProvider } from "@/features/auth/auth-context";
 import { TenantProvider } from "@/features/tenants/tenant-context";
 import "./globals.css";
 
@@ -34,7 +35,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${playfair.variable} ${mono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[#FAF8F5] text-[#1C1917] flex flex-col">
-        <TenantProvider>{children}</TenantProvider>
+        <AuthProvider>
+          <TenantProvider>{children}</TenantProvider>
+        </AuthProvider>
       </body>
     </html>
   );

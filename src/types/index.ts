@@ -1,3 +1,5 @@
+import type { BackendTempleAssignment } from "./api";
+
 export type TenantStatus = "active" | "trial" | "suspended";
 export type SubscriptionPlanId = "seva" | "devasthanam" | "enterprise";
 
@@ -68,9 +70,16 @@ export interface TenantEntitlements {
 
 export interface TempleTenant {
   id: string;
+  isBackendBacked?: boolean;
   slug: string;
   name: string;
   shortName: string;
+  description?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  backendAdmins?: BackendTempleAssignment[];
   tradition: TempleTradition;
   subdomain: string;
   customDomain?: string;

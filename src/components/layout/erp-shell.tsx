@@ -10,6 +10,8 @@ import {
   Globe,
   HeartHandshake,
   LayoutDashboard,
+  LogIn,
+  LogOut,
   Menu,
   Shield,
   ShieldCheck,
@@ -20,6 +22,7 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ERP_NAV_GROUPS } from "@/lib/constants";
+import { useAuth } from "@/features/auth/auth-context";
 import { useTenant } from "@/features/tenants/tenant-context";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +41,9 @@ const ICON_MAP = {
 
 export function ErpShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { activeTenant, tenants, setActiveTenantId } = useTenant();
+  const { admin, isAuthenticated, logout } = useAuth();
+  const { activeTenant, tenants, setActiveTenantId, isBackendSynced } =
+    useTenant();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const sidebarContent = (
@@ -188,8 +193,11 @@ export function ErpShell({ children }: { children: ReactNode }) {
                 <h1 className="truncate text-sm font-bold text-stone-900 sm:text-base">
                   {activeTenant.name}
                 </h1>
-                <Badge variant="success" className="hidden sm:inline-flex">
-                  {activeTenant.status}
+                <Badge
+                  variant={isBackendSynced ? "success" : "saffron"}
+                  className="hidden sm:inline-flex"
+                >
+                  {isBackendSynced ? "Live API" : "Demo"}
                 </Badge>
               </div>
               <p className="hidden text-xs text-stone-500 sm:block">
@@ -212,15 +220,33 @@ export function ErpShell({ children }: { children: ReactNode }) {
             >
               + Record Donation
             </Link>
-            <div className="hidden items-center gap-2 border-l border-stone-200 pl-3 md:flex">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-800">
-                RS
+            {isAuthenticated && admin ? (
+              <div className="hidden items-center gap-2.5 border-l border-stone-200 pl-3 md:flex">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-800">
+                  {admin.name.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="text-xs">
+                  <p className="font-semibold text-stone-900">{admin.name}</p>
+                  <p className="text-[11px] text-stone-500">{admin.role}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  title="Sign Out"
+                  className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900 cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
               </div>
-              <div className="text-xs">
-                <p className="font-semibold text-stone-900">Rajeshwar Shastri</p>
-                <p className="text-[11px] text-stone-500">Temple Admin</p>
-              </div>
-            </div>
+            ) : (
+              <Link
+                href="/login"
+                className="hidden items-center gap-1.5 border-l border-stone-200 pl-3 text-xs font-semibold text-stone-700 hover:text-[#B45309] md:inline-flex"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign In
+              </Link>
+            )}
           </div>
         </header>
 

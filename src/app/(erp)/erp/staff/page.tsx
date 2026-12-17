@@ -66,32 +66,76 @@ export default function StaffPage() {
 
       <Card className="overflow-hidden">
         <CardHeader
-          title="Active Temple Staff"
-          description="Assigned counters, roles, and activity state"
+          title={
+            activeTenant.isBackendBacked
+              ? "Assigned Temple Admins (Live DB)"
+              : "Active Temple Staff"
+          }
+          description={
+            activeTenant.isBackendBacked
+              ? "Fetched from GET /api/temples via TempleAdmin assignments"
+              : "Assigned counters, roles, and activity state"
+          }
         />
         <div className="divide-y divide-stone-100">
-          {staff.map((member) => (
-            <div
-              key={member.id}
-              className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
-            >
-              <div>
-                <p className="font-semibold text-stone-900">{member.name}</p>
-                <p className="text-xs text-stone-500">
-                  {member.email}
-                  {member.assignedCounter
-                    ? ` • ${member.assignedCounter}`
-                    : ""}
-                </p>
+          {activeTenant.isBackendBacked ? (
+            (activeTenant.backendAdmins ?? []).length > 0 ? (
+              (activeTenant.backendAdmins ?? []).map((entry) => (
+                <div
+                  key={entry.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
+                >
+                  <div>
+                    <p className="font-semibold text-stone-900">
+                      {entry.admin.name}
+                    </p>
+                    <p className="text-xs text-stone-500">
+                      {entry.admin.email}
+                      {entry.admin.permissions.length > 0
+                        ? ` · ${entry.admin.permissions.join(", ")}`
+                        : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="maroon">{entry.admin.role}</Badge>
+                    <Badge
+                      variant={entry.admin.isActive ? "success" : "danger"}
+                    >
+                      {entry.admin.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="px-5 py-6 text-xs text-stone-500">
+                No admins assigned to this temple yet. Assign admins in Super
+                Admin.
               </div>
-              <div className="flex items-center gap-3">
-                <Badge variant="maroon">{member.role}</Badge>
-                <span className="text-xs text-stone-500">
-                  {member.lastActive}
-                </span>
+            )
+          ) : (
+            staff.map((member) => (
+              <div
+                key={member.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
+              >
+                <div>
+                  <p className="font-semibold text-stone-900">{member.name}</p>
+                  <p className="text-xs text-stone-500">
+                    {member.email}
+                    {member.assignedCounter
+                      ? ` • ${member.assignedCounter}`
+                      : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Badge variant="maroon">{member.role}</Badge>
+                  <span className="text-xs text-stone-500">
+                    {member.lastActive}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </Card>
 
