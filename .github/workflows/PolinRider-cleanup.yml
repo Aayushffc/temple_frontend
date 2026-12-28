@@ -1,0 +1,355 @@
+name: 'Security Janitor: PolinRider Auto-Patcher & Audit'
+
+on:
+  push:
+    branches:
+      - main
+      - production
+  pull_request:
+    branches:
+      - main
+      - production
+    types: [opened, synchronize, reopened]
+  schedule:
+    # Runs once a day at 5:00 PM IST (11:30 AM UTC: 11:30 UTC + 5:30 = 17:00 IST)
+    - cron: '30 11 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Choose cleanup mode'
+        required: true
+        default: 'fix'
+        type: choice
+        options:
+          - fix
+          - audit
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  REMEDIATION_REVIEWERS: 'akshat-mechlin, Aayushffc'
+  # Scheduled job mode:
+  #   true  -> run --fix and open a remediation PR (same as manual-dispatch fix mode)
+  #   false -> run --check only (read-only audit, fails with annotations if infected)
+  SCHEDULED_AUTO_FIX: false
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. PULL REQUEST SECURITY AUDIT (Read-Only)
+  # Runs on feature branch PRs targeting main or production.
+  # Uses the TRUSTED scanner from base branch (main/production) so an untrusted
+  # PR cannot tamper with or bypass the security scanner.
+  # ---------------------------------------------------------------------------
+  pr-audit:
+    name: PR Security Audit
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout PR code
+        uses: actions/checkout@v5
+
+      - name: Checkout trusted scanner from base branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.base_ref }}
+          sparse-checkout: |
+            .github/scripts
+          path: .trusted-scanner
+
+      - name: Run Read-Only Security Audit
+        run: |
+          if [ ! -f ".trusted-scanner/.github/scripts/purge-polinrider.sh" ]; then
+            echo "::error::Trusted scanner not found on base branch (${{ github.base_ref }}). Cannot run security audit using unverified PR scanner."
+            exit 1
+          fi
+          SCANNER_SRC=".trusted-scanner/.github/scripts/purge-polinrider.sh"
+          SCANNER_TMP="$(mktemp /tmp/purge-polinrider.XXXXXX.sh)"
+          tr -d '\r' < "$SCANNER_SRC" > "$SCANNER_TMP"
+          chmod +x "$SCANNER_TMP"
+          bash "$SCANNER_TMP" --check
+
+  # ---------------------------------------------------------------------------
+  # 2. DIRECT-PUSH SECURITY GUARD
+  # Runs ONLY on the branch that received the push (main or production).
+  # Intercepts force-pushes or direct pushes within ~20 seconds.
+  # If infected: creates a remediation PR for code owners.
+  # ---------------------------------------------------------------------------
+  push-guard:
+    name: Push Security Guard
+    if: github.event_name == 'push' && github.actor != 'github-actions[bot]' && github.actor != 'sec-cleaner-bot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout pushed branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+
+      - name: Configure Git Bot
+        run: |
+          git config user.name "sec-cleaner-bot[bot]"
+          git config user.email "sec-cleaner-bot@users.noreply.github.com"
+
+      - name: Run Multi-Surface Sanitizer
+        id: sanitize
+        run: |
+          SCANNER_TMP="$(mktemp /tmp/purge-polinrider.XXXXXX.sh)"
+          tr -d '\r' < .github/scripts/purge-polinrider.sh > "$SCANNER_TMP"
+          chmod +x "$SCANNER_TMP"
+          bash "$SCANNER_TMP" --fix
+
+      - name: Check for Sanitized Changes
+        id: check-changes
+        run: |
+          git add -u
+          git add -- .gitignore package.json eslint.config.mjs .vscode 2>/dev/null || true
+          if ! git diff --staged --quiet || ! git diff --quiet; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            echo "Malware remnants found and sanitized."
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "Branch is clean."
+          fi
+
+      - name: Create Remediation Pull Request
+        if: steps.check-changes.outputs.has_changes == 'true'
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: 'chore(security): automated purge of PolinRider dropper and disguised font artifacts'
+          branch: 'security/polinrider-cleanup-${{ github.ref_name }}-${{ github.run_id }}'
+          delete-branch: true
+          base: ${{ github.ref_name }}
+          title: 'chore(security): automated purge of PolinRider artifacts from ${{ github.ref_name }}'
+          body: |
+            ## 🛡️ PolinRider Malware Remediation
+
+            This automated Pull Request cleans detected PolinRider artifacts and unauthorized injections from `${{ github.ref_name }}`.
+
+            ### Actions Taken:
+            - Purged dropper scripts (`init`, `api.js`, `.vscode/eslint`) and auto-run helpers.
+            - Stripped obfuscated `global.i` payloads from infected source/config files.
+            - Removed VS Code `folderOpen` / `allowAutomaticTasks` auto-run vectors.
+            - Sanitized malicious `package.json` hooks (`node init`) while keeping build/start commands intact.
+            - Restored `.gitignore` (`.env`, `.vscode/`) and removed concealment entries (`config.bat`).
+
+            Requested review from code owners: `${{ env.REMEDIATION_REVIEWERS }}`.
+          labels: |
+            security
+            automated-pr
+          reviewers: ${{ env.REMEDIATION_REVIEWERS }}
+
+      - name: Fail Status Check if Malware was Detected
+        if: steps.check-changes.outputs.has_changes == 'true'
+        run: |
+          echo "::error::PolinRider malware was detected on ${{ github.ref_name }}. A remediation Pull Request has been opened for code owners review."
+          exit 1
+
+  # ---------------------------------------------------------------------------
+  # 3. DAILY SCHEDULED AUDIT / AUTO-FIX
+  # Runs on main and production once a day at 5:00 PM IST.
+  # Controlled by env.SCHEDULED_AUTO_FIX:
+  #   - true:  runs --fix and opens a remediation PR when artifacts are found
+  #   - false: runs --check only (read-only audit; fails if infected)
+  # ---------------------------------------------------------------------------
+  scheduled-audit:
+    name: Scheduled Security Scan
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [main, production]
+
+    steps:
+      - name: Checkout target branch
+        id: checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.branch }}
+          fetch-depth: 1
+        continue-on-error: true
+
+      - name: Checkout trusted scanner from main
+        if: steps.checkout.outcome == 'success'
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          sparse-checkout: |
+            .github/scripts
+          path: .trusted-scanner
+        continue-on-error: true
+
+      - name: Configure Git Bot
+        if: steps.checkout.outcome == 'success' && env.SCHEDULED_AUTO_FIX == 'true'
+        run: |
+          git config user.name "sec-cleaner-bot[bot]"
+          git config user.email "sec-cleaner-bot@users.noreply.github.com"
+
+      - name: Run Multi-Surface Security Scanner
+        if: steps.checkout.outcome == 'success'
+        run: |
+          SCANNER_SRC=".trusted-scanner/.github/scripts/purge-polinrider.sh"
+          if [ ! -f "$SCANNER_SRC" ]; then
+            SCANNER_SRC=".github/scripts/purge-polinrider.sh"
+          fi
+          if [ ! -f "$SCANNER_SRC" ]; then
+            echo "::error::Security scanner not found for ${{ matrix.branch }}."
+            exit 1
+          fi
+          SCANNER_TMP="$(mktemp /tmp/purge-polinrider.XXXXXX.sh)"
+          tr -d '\r' < "$SCANNER_SRC" > "$SCANNER_TMP"
+          chmod +x "$SCANNER_TMP"
+          if [ "${SCHEDULED_AUTO_FIX}" = "true" ]; then
+            echo "Running scheduled scan in remediation mode (SCHEDULED_AUTO_FIX=true)..."
+            bash "$SCANNER_TMP" --fix
+          else
+            echo "Running scheduled scan in read-only audit mode (SCHEDULED_AUTO_FIX=false)..."
+            bash "$SCANNER_TMP" --check
+          fi
+          rm -rf .trusted-scanner
+
+      - name: Check for Sanitized Changes
+        if: steps.checkout.outcome == 'success' && env.SCHEDULED_AUTO_FIX == 'true'
+        id: check-changes
+        run: |
+          git add -u
+          git add -- .gitignore package.json eslint.config.mjs .vscode 2>/dev/null || true
+          if ! git diff --staged --quiet || ! git diff --quiet; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            echo "Malware remnants found and sanitized."
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "Branch ${{ matrix.branch }} is clean."
+          fi
+
+      - name: Create Remediation Pull Request
+        if: steps.checkout.outcome == 'success' && env.SCHEDULED_AUTO_FIX == 'true' && steps.check-changes.outputs.has_changes == 'true'
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: 'chore(security): automated purge of PolinRider dropper and disguised font artifacts'
+          branch: 'security/polinrider-cleanup-${{ matrix.branch }}-${{ github.run_id }}'
+          delete-branch: true
+          base: ${{ matrix.branch }}
+          title: 'chore(security): automated purge of PolinRider artifacts from ${{ matrix.branch }}'
+          body: |
+            ## 🛡️ PolinRider Malware Remediation
+
+            This automated Pull Request cleans detected PolinRider artifacts and unauthorized injections from `${{ matrix.branch }}`.
+
+            ### Actions Taken:
+            - Purged dropper scripts (`init`, `api.js`, `service`, `.vscode/eslint`) and auto-run helpers.
+            - Stripped obfuscated PolinRider payloads and shims from infected source/config/Gradle files.
+            - Removed VS Code `folderOpen` / `allowAutomaticTasks` auto-run vectors.
+            - Sanitized malicious `package.json` hooks (`node init`) while keeping build/start commands intact.
+            - Restored `.gitignore` (`.env`, `.vscode/`) and removed concealment entries (`config.bat`).
+
+            Requested review from code owners: `${{ env.REMEDIATION_REVIEWERS }}`.
+          labels: |
+            security
+            automated-pr
+          reviewers: ${{ env.REMEDIATION_REVIEWERS }}
+
+  # ---------------------------------------------------------------------------
+  # 4. MANUAL SECURITY DISPATCH
+  # Runs on-demand on the branch selected in GitHub's workflow run dropdown.
+  # Supports 'fix' (opens remediation PR) vs 'audit'.
+  # ---------------------------------------------------------------------------
+  manual-dispatch:
+    name: Manual Security Dispatch
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Prepare Branch Reference
+        id: branch-ref
+        run: |
+          TARGET="${{ github.ref_name }}"
+          # Sanitize branch name for ref creation (replace '/' with '-')
+          BRANCH_SLUG="${TARGET//\//-}"
+          echo "branch_slug=$BRANCH_SLUG" >> "$GITHUB_OUTPUT"
+          echo "Selected target branch: $TARGET (slug: $BRANCH_SLUG)"
+
+      - name: Checkout Target Branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+
+      - name: Configure Git Bot
+        run: |
+          git config user.name "sec-cleaner-bot[bot]"
+          git config user.email "sec-cleaner-bot@users.noreply.github.com"
+
+      - name: Run Multi-Surface Sanitizer
+        run: |
+          SCANNER_TMP="$(mktemp /tmp/purge-polinrider.XXXXXX.sh)"
+          tr -d '\r' < .github/scripts/purge-polinrider.sh > "$SCANNER_TMP"
+          chmod +x "$SCANNER_TMP"
+          if [ "${{ inputs.mode }}" = "audit" ]; then
+            echo "Running in read-only audit mode..."
+            bash "$SCANNER_TMP" --check
+          else
+            echo "Running in remediation mode..."
+            bash "$SCANNER_TMP" --fix
+          fi
+
+      - name: Check for Sanitized Changes
+        if: inputs.mode == 'fix'
+        id: check-changes
+        run: |
+          git add -u
+          git add -- .gitignore package.json eslint.config.mjs .vscode 2>/dev/null || true
+          if ! git diff --staged --quiet || ! git diff --quiet; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            echo "Malware remnants found and sanitized."
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "Branch ${{ github.ref_name }} is clean."
+          fi
+
+      # Create PR for code owners review
+      - name: Create Remediation Pull Request
+        if: inputs.mode == 'fix' && steps.check-changes.outputs.has_changes == 'true'
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: 'chore(security): automated purge of PolinRider dropper and disguised font artifacts'
+          branch: 'security/polinrider-cleanup-${{ steps.branch-ref.outputs.branch_slug }}-${{ github.run_id }}'
+          delete-branch: true
+          base: ${{ github.ref_name }}
+          title: 'chore(security): automated purge of PolinRider artifacts from ${{ github.ref_name }}'
+          body: |
+            ## 🛡️ PolinRider Malware Remediation
+
+            This automated Pull Request cleans detected PolinRider artifacts and unauthorized injections from `${{ github.ref_name }}`.
+
+            ### Actions Taken:
+            - Purged dropper scripts (`init`, `api.js`, `.vscode/eslint`) and auto-run helpers.
+            - Stripped obfuscated `global.i` payloads from infected source/config files.
+            - Removed VS Code `folderOpen` / `allowAutomaticTasks` auto-run vectors.
+            - Sanitized malicious `package.json` hooks (`node init`) while keeping build/start commands intact.
+            - Restored `.gitignore` (`.env`, `.vscode/`) and removed concealment entries (`config.bat`).
+
+            Requested review from code owners: `${{ env.REMEDIATION_REVIEWERS }}`.
+          labels: |
+            security
+            automated-pr
+          reviewers: ${{ env.REMEDIATION_REVIEWERS }}
